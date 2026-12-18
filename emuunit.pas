@@ -31,6 +31,9 @@ const
   aMem = [aZ, aA];
 
 type
+  TIoRd = function(adr: longint): longint; cdecl;
+  TIoWr = procedure(adr, v: longint); cdecl;
+
   tCPU6502 = class
     regs: tRegisters;
 
@@ -39,6 +42,9 @@ type
 
     VALptr: bytep;
     fopc: byte;
+    fPX: boolean;      { индексът е минал в друга страница }
+    fExtra: byte;      { допълнителни тактове: взето разклонение / страница }
+    IoScratch: byte;
     fadrs: aType;
     fAdressation: array[aType] of FuncType;
     fopers: opertype;
@@ -108,6 +114,11 @@ type
 
 var
   cpu: tCPU6502;
+  IoAny: boolean = false;
+  IoMap: array[word] of boolean;
+  OpKind: array[byte] of byte;      { 0 = четене, 1 = запис, 2 = четене-промяна-запис }
+  IoRd: TIoRd = nil;
+  IoWr: TIoWr = nil;
   counter: word;
 
 
@@ -138,7 +149,7 @@ uses crt;
   begin
     for i := 0 to high(Patch) do
     begin
-      bytes[adr] := patch[i];
+      fmemory[adr] := patch[i];
       Inc(adr);
     end;
   end;
@@ -158,7 +169,7 @@ uses crt;
     NewLine;
     for i := cnt downto 1 do
     begin
-      Write(byte2hex(bytes[adr]), ' ');
+      Write(byte2hex(fmemory[adr]), ' ');
       Inc(adr);
       Inc(ind);
       if ind = 20 then
@@ -179,6 +190,8 @@ uses crt;
               (aim, az, ara, aA, aRa, azy, aAY, aay);
   var ind: byte;
   begin  ind := fOpInds[a];
+    if (a and $1F) = $10 then exit(aRl);            { разклоненията: отместването е след кода }
+    if a = $4C then exit(aRa);                      { JMP abs: адресът се чете в JPA }
     if (ind = 0) or (fOpers[ind].a = aONLY) then exit(aRa);
     result := bType((a shr 2) and 7);
     case (a and 3) of
@@ -193,9 +206,11 @@ uses crt;
   end;
 
   procedure tCPU6502.Execute;
+  var d: PtrUInt; k: byte; r: longint;
   begin
-    fopc := bytes[Pc];
+    fopc := fmemory[Pc];
     fadrs := fprecode[fopc];
+    fPX := false; fExtra := 0;
     If Debug
       Then begin
         Write(
@@ -207,6 +222,21 @@ uses crt;
         crt.readkey;
       end;
     valPtr := fAdressation[fadrs]();
+    if IoAny then begin                                  { входно-изходни портове в паметта }
+      d := PtrUInt(valPtr) - PtrUInt(@fmemory[0]);
+      if (d <= $FFFF) and IoMap[d] then begin
+        k := OpKind[fopc]; IoScratch := fmemory[d];
+        if k <> 1 then begin
+          r := IoRd(d);
+          if r < 0 then begin Running := false; exit; end;
+          IoScratch := r;
+        end;
+        valPtr := @IoScratch;
+        fopers[fOpInds[fopc]].p;
+        if k <> 0 then IoWr(d, IoScratch);
+        exit;
+      end;
+    end;
     fopers[fOpInds[fopc]].p;
   end;
 
@@ -216,48 +246,51 @@ uses crt;
 
   function tCPU6502.aINDX(): bytep;
   begin                       { ORA INDX }
-    Result := @bytes[PageAdr(byte(NextByte + X))];
+    Result := @fmemory[PageAdr(byte(NextByte + X))];
   end;
 
   function tCPU6502.aZP(): bytep;
   begin                       { ORA ZP }
-    Result := @bytes[NextByte];
+    Result := @fmemory[NextByte];
   end;
 
   function tCPU6502.aIMM(): bytep;
   begin
     PC := PC + 1;
-    Result := @bytes[PC];
+    Result := @fmemory[PC];
   end;
 
   function tCPU6502.aABS(): bytep;         { ORA ABS }
   begin
-    Result := @bytes[NextWord];
+    Result := @fmemory[NextWord];
   end;
 
   function tCPU6502.aINDY(): bytep;
-  begin                      { ORA INDY }
-    Result := @bytes[PageAdr(NextByte) + Y];
+  var b: word; begin
+    b := PageAdr(NextByte); fPX := hi(b) <> hi(word(b + Y));
+    Result := @fmemory[word(b + Y)];
   end;
 
   function tCPU6502.aZPX(): bytep;
   begin                      { ORA ZPX }
-    Result := @bytes[byte(NextByte + X)];
+    Result := @fmemory[byte(NextByte + X)];
   end;
 
   function tCPU6502.aABSY(): bytep;
-  begin                       { ORA ABSY }
-    Result := @bytes[NextWord + Y];
+  var b: word; begin
+    b := NextWord; fPX := hi(b) <> hi(word(b + Y));
+    Result := @fmemory[word(b + Y)];
   end;
 
   function tCPU6502.aABSX(): bytep;
-  begin                       { ORA ABSX }
-    Result := @bytes[NextWord + X];
+  var b: word; begin
+    b := NextWord; fPX := hi(b) <> hi(word(b + X));
+    Result := @fmemory[word(b + X)];
   end;
 
   function tCPU6502.aZPY(): bytep;
   begin                      { STX ZPY }
-    Result := @bytes[byte(NextByte + Y)];
+    Result := @fmemory[byte(NextByte + Y)];
   end;
 
   function tCPU6502.aracc: bytep;
@@ -271,7 +304,7 @@ uses crt;
   function tCPU6502.NextByte: byte;
   begin
     pc := pc + 1;
-    Result := bytes[Pc];
+    Result := fmemory[Pc];
   end;
 
   function tCPU6502.NextWord: word;
@@ -289,9 +322,13 @@ uses crt;
 
   procedure tCPU6502.Rel;
   const   AfLAGS: array[0..3] of tCPUflag = (fn, fv, fc, fz);
+  var n: word;
   begin
-    if odd(fopc shr 5) and (AfLAGS[fopc shr 6] in state)
-       then PC := pc + shortInt(valPtr^);
+    if odd(fopc shr 5) = (AfLAGS[fopc shr 6] in state) then begin
+      n := word(PC + 1 + shortInt(valPtr^));               { адресът след разклонението + отместването }
+      fExtra := 1 + Ord(hi(n) <> hi(word(PC + 1)));
+      PC := n - 1;
+    end;
   end;
 
   procedure tCPU6502.BIT;
@@ -344,9 +381,9 @@ uses crt;
 
   procedure tCPU6502.LDY;  begin y := valPtr^;    end;
 
-  procedure tCPU6502.JPA;  begin PC := NextWord; end;
+  procedure tCPU6502.JPA;  begin PC := NextWord - 1; end;
 
-  procedure tCPU6502.JPI;  begin PC := PageAdr(NextWord); end;
+  procedure tCPU6502.JPI;  begin PC := PageAdr(NextWord) - 1; end;
 
   procedure tCPU6502.JSR;  begin PushAdr(Pc + 2); JPA; end;
 
@@ -356,9 +393,9 @@ uses crt;
 
   procedure tCPU6502.PLA;  begin A := Pop; end;
 
-  procedure tCPU6502.PHp;  begin Push(p or $20); end;
+  procedure tCPU6502.PHp;  begin Push(p or $30); end;        { B и бит 5 са 1 в копието в стека }
 
-  procedure tCPU6502.PLp;  begin p := Pop; end;
+  procedure tCPU6502.PLp;  begin p := (Pop and $CF) or $20; end;   { B не е истински флаг, бит 5 е винаги 1 }
 
   procedure tCPU6502.rti;  begin plp; RTS; end;
 
@@ -377,12 +414,12 @@ uses crt;
   function tCPU6502.pop: byte;
   begin
     regs.sReg.incr;
-    Result := bytes[sp];
+    Result := fmemory[sp];
   end;
 
   procedure tCPU6502.push(b: byte);
   begin
-    bytes[sp] := b;
+    fmemory[sp] := b;
     regs.sReg.decr;
   end;
 
@@ -554,9 +591,9 @@ uses crt;
   function tCPU6502.disasm(adr, cnt: word): word;
     procedure dis1();
     var val, b, len: byte;  adrs: aType; disp: array[0..2] of byte;
-    begin  b := bytes[adr];adrs := precodx(b);{index or operand lemgth by type}
+    begin  b := fmemory[adr];adrs := precodx(b);{index or operand lemgth by type}
       len := aLen[adrs];{printing} write(word2hex(adr),'  ');  {address}
-      for val := 0 to len do begin  disp[val] :=  bytes[adr]; inc(adr);
+      for val := 0 to len do begin  disp[val] :=  fmemory[adr]; inc(adr);
         write(byte2hex(disp[val]),' ');  { bytes}  end;
       for val := 1 to 2-len do write('   ');
       write(' ',fOpers[fOpInds[b]].n,'  ');     { name}
