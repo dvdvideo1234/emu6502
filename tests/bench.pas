@@ -9,5 +9,5 @@ begin
   cpu.Debug := false; cpu.regs.sReg.fReg := $FF;
   t := Now; cpu.ExecEmul($800); ms := MilliSecondsBetween(Now, t);
   writeln('X=', byte2hex(cpu.x), ' Y=', byte2hex(cpu.y), ' [$10]=', byte2hex(cpu.fmemory[$10]), ' PC=', word2hex(cpu.pc));
-  writeln('33751811 РёРЅСЃС‚СЂСѓРєС†РёРё Р·Р° ', ms, ' ms = ', (33751811/ms/1000):0:1, ' РјР»РЅ./СЃ');
+  writeln('33751811 инструкции за ', ms, ' ms = ', (33751811/ms/1000):0:1, ' млн./с');
 end.

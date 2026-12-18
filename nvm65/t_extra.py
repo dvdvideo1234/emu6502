@@ -1,10 +1,11 @@
-# Ð¿Ñ€Ð¾Ð²ÐµÑ€ÐºÐ¸: Ð´ÐµÑÐµÑ‚Ð¸Ñ‡ÐµÐ½ Ñ€ÐµÐ¶Ð¸Ð¼ (65C02 Ð¸ NMOS), PHP/PLP, Ð²Ñ…Ð¾Ð´Ð½Ð¾-Ð¸Ð·Ñ…Ð¾Ð´Ð½Ð¸ Ð¿Ð¾Ñ€Ñ‚Ð¾Ð²Ðµ
+# -*- coding: cp1251 -*-
+# ïðîâåðêè: äåñåòè÷åí ðåæèì (65C02 è NMOS), PHP/PLP, âõîäíî-èçõîäíè ïîðòîâå
 import sys; import os; sys.path.insert(0,os.path.dirname(os.path.abspath(__file__))); import fast6502
 def run(code,cmos=True,**kw):
     code=code+[0]; c=fast6502.FCPU(cmos=cmos,**kw); c.m[0x800:0x800+len(code)]=bytes(code); c.pc=0x800; r=c.run(1000); c.close()
     return c
 F=lambda c: c.reg('P')
-# (A, Ð¾Ð¿ÐµÑ€Ð°Ð½Ð´, C, ADC/SBC) -> Ð¾Ñ‡Ð°ÐºÐ²Ð°Ð½Ð¾ Ð·Ð° 65C02: (A, C, Z, N)
+# (A, îïåðàíä, C, ADC/SBC) -> î÷àêâàíî çà 65C02: (A, C, Z, N)
 DEC=[('ADC',0x58,0x46,0,(0x04,1)),('ADC',0x12,0x34,0,(0x46,0)),('ADC',0x15,0x26,0,(0x41,0)),('ADC',0x81,0x92,0,(0x73,1)),
      ('ADC',0x99,0x01,0,(0x00,1)),('ADC',0x79,0x00,1,(0x80,0)),('SBC',0x46,0x12,1,(0x34,1)),('SBC',0x40,0x13,1,(0x27,1)),
      ('SBC',0x32,0x02,0,(0x29,1)),('SBC',0x12,0x21,1,(0x91,0)),('SBC',0x21,0x34,1,(0x87,0)),('SBC',0x00,0x01,1,(0x99,0))]
@@ -15,15 +16,15 @@ for cmos in (True,False):
         c=run(code,cmos); A=c.reg('A'); P=F(c); C=P&1; Z=(P>>1)&1; N=P>>7
         good=A==ea and C==ec and (not cmos or (Z==(A==0) and N==(A>>7)))
         ok+=good
-        if not good: print('Ð“Ð Ð•Ð¨ÐšÐ', 'CMOS' if cmos else 'NMOS',op,hex(a),hex(b),cin,'->',hex(A),C,Z,N,'Ð¾Ñ‡Ð°ÐºÐ²Ð°Ð½Ð¾',hex(ea),ec)
-    print('Ð´ÐµÑÐµÑ‚Ð¸Ñ‡ÐµÐ½ Ñ€ÐµÐ¶Ð¸Ð¼','65C02' if cmos else 'NMOS ','Ñ‚Ð°ÐºÑ‚Ð¾Ð²Ðµ Ð½Ð° Ð¿Ð¾ÑÐ»ÐµÐ´Ð½Ð¸Ñ Ñ‚ÐµÑÑ‚',c.cycles)
-print('Ð´ÐµÑÐµÑ‚Ð¸Ñ‡ÐµÐ½ Ñ€ÐµÐ¶Ð¸Ð¼: Ð²ÐµÑ€Ð½Ð¸',ok,'Ð¾Ñ‚',2*len(DEC))
-# PHP/PLP: P Ð² ÑÑ‚ÐµÐºÐ° Ñ B=1 Ð¸ Ð±Ð¸Ñ‚5=1; PLP Ð½Ðµ ÑÐ»Ð°Ð³Ð° B
+        if not good: print('ÃÐÅØÊÀ', 'CMOS' if cmos else 'NMOS',op,hex(a),hex(b),cin,'->',hex(A),C,Z,N,'î÷àêâàíî',hex(ea),ec)
+    print('äåñåòè÷åí ðåæèì','65C02' if cmos else 'NMOS ','òàêòîâå íà ïîñëåäíèÿ òåñò',c.cycles)
+print('äåñåòè÷åí ðåæèì: âåðíè',ok,'îò',2*len(DEC))
+# PHP/PLP: P â ñòåêà ñ B=1 è áèò5=1; PLP íå ñëàãà B
 c=run([0xA9,0x00, 0x08, 0x68, 0x85,0x10, 0xA9,0xFF, 0x48, 0x28])
-print('PHP -> Ð² ÑÑ‚ÐµÐºÐ° $%02X (Ð¾Ñ‡Ð°ÐºÐ²Ð°Ð½Ð¾ $32: Z+B+Ð±Ð¸Ñ‚5)'%c.m[0x10], ' PLP $FF -> P = $%02X (Ð¾Ñ‡Ð°ÐºÐ²Ð°Ð½Ð¾ $EF)'%F(c))
-# Ð²Ñ…Ð¾Ð´Ð½Ð¾-Ð¸Ð·Ñ…Ð¾Ð´Ð½Ð¸ Ð¿Ð¾Ñ€Ñ‚Ð¾Ð²Ðµ: LDA $F004 (Ð·Ð½Ð°Ðº), STA $F001 (Ð¸Ð·Ñ…Ð¾Ð´), INC $F010 (Ñ‡ÐµÑ‚ÐµÐ½Ðµ-Ð¿Ñ€Ð¾Ð¼ÑÐ½Ð°-Ð·Ð°Ð¿Ð¸Ñ)
+print('PHP -> â ñòåêà $%02X (î÷àêâàíî $32: Z+B+áèò5)'%c.m[0x10], ' PLP $FF -> P = $%02X (î÷àêâàíî $EF)'%F(c))
+# âõîäíî-èçõîäíè ïîðòîâå: LDA $F004 (çíàê), STA $F001 (èçõîä), INC $F010 (÷åòåíå-ïðîìÿíà-çàïèñ)
 out=[]; inp=[ord('Q')]; log=[]
 c=run([0xAD,0x04,0xF0, 0x8D,0x01,0xF0, 0xEE,0x10,0xF0, 0xAD,0x10,0xF0, 0x85,0x11],
       rd={0xF004:lambda a: inp.pop(0), 0xF010:lambda a:(log.append(('rd',a)),7)[1]},
       wr={0xF001:lambda a,v: out.append(v), 0xF010:lambda a,v: log.append(('wr',a,v))})
-print('Ð¿Ð¾Ñ€Ñ‚ $F004->$F001:',bytes(out),' INC $F010:',log,' $11 =',c.m[0x11])
+print('ïîðò $F004->$F001:',bytes(out),' INC $F010:',log,' $11 =',c.m[0x11])

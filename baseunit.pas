@@ -61,7 +61,7 @@ type
   function  ROLD(d: dword; ind: byte): dword;
 
 var
-  Cmos: boolean = true;      { W65C02 (Neo6502): N,Z Ð¾Ñ‚ Ð´ÐµÑÐµÑ‚Ð¸Ñ‡Ð½Ð¸Ñ Ñ€ÐµÐ·ÑƒÐ»Ñ‚Ð°Ñ‚, +1 Ñ‚Ð°ÐºÑ‚ }
+  Cmos: boolean = true;      { W65C02 (Neo6502): N,Z îò äåñåòè÷íèÿ ðåçóëòàò, +1 òàêò }
   DecExtra: byte = 0;
 
 const
@@ -71,7 +71,7 @@ implementation
 
 {num2hex}
 
-  function divmod(var w: dword; d: dword): dword;   { Ñ‡Ð¸ÑÑ‚ Pascal: Ñ€Ð°Ð±Ð¾Ñ‚Ð¸ Ð¸ Ð½Ð° 64 Ð±Ð¸Ñ‚Ð° }
+  function divmod(var w: dword; d: dword): dword;   { ÷èñò Pascal: ðàáîòè è íà 64 áèòà }
   begin
     Result := w mod d;
     w := w div d;
@@ -227,7 +227,7 @@ procedure tRegisters.SB(Value: byte);
   var  r, al: integer;   v, c: byte;
   begin
     v := aReg.fReg; c := Ord(odd(pReg.fReg));
-    r := v - Value - 1 + c;                                  { Ð´Ð²Ð¾Ð¸Ñ‡ÐµÐ½ Ñ€ÐµÐ·ÑƒÐ»Ñ‚Ð°Ñ‚: C Ð¸ V }
+    r := v - Value - 1 + c;                                  { äâîè÷åí ðåçóëòàò: C è V }
     preg.setflag(fc, r >= 0);
     preg.setflag(fv, (v xor Value) and (v xor r) and $80 <> 0);
     if pReg.Getflag(fd) then begin
@@ -237,7 +237,7 @@ procedure tRegisters.SB(Value: byte);
         if al < 0 then r := r - $06;
         aReg.fReg := r and $ff;
         preg.zn(aReg.fReg); DecExtra := 1;
-      end else begin                                         { NMOS: N, V, Z Ð¾Ñ‚ Ð´Ð²Ð¾Ð¸Ñ‡Ð½Ð¸Ñ Ñ€ÐµÐ·ÑƒÐ»Ñ‚Ð°Ñ‚ }
+      end else begin                                         { NMOS: N, V, Z îò äâîè÷íèÿ ðåçóëòàò }
         preg.zn(r and $ff);
         al := (v and $0F) - (Value and $0F) + c - 1;
         if al < 0 then al := ((al - $06) and $0F) - $10;
@@ -270,7 +270,7 @@ procedure tRegisters.SB(Value: byte);
         sv := shortint(v and $F0) + shortint(Value and $F0) + al;
         preg.setflag(fv, (sv < -128) or (sv > 127));
         if not Cmos then begin
-          preg.zn(r and $ff);                                { NMOS: N Ð¾Ñ‚ Ð¼ÐµÐ¶Ð´Ð¸Ð½Ð½Ð¸Ñ, Z Ð¾Ñ‚ Ð´Ð²Ð¾Ð¸Ñ‡Ð½Ð¸Ñ }
+          preg.zn(r and $ff);                                { NMOS: N îò ìåæäèííèÿ, Z îò äâîè÷íèÿ }
           preg.setflag(fz, ((v + Value + c) and $ff) = 0);
         end;
         if r >= $A0 then r := r + $60;

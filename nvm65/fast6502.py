@@ -1,5 +1,6 @@
-# fast6502.py - emu6502 (Free Pascal, Р’.) РєР°С‚Рѕ СЃРїРѕРґРµР»РµРЅР° Р±РёР±Р»РёРѕС‚РµРєР°
-#   BIOS ($F000-$F01F) Рё РІС…РѕРґРЅРѕ-РёР·С…РѕРґРЅРёС‚Рµ РїРѕСЂС‚РѕРІРµ РІ РїР°РјРµС‚С‚Р° СЃРµ РІРёРєР°С‚ РІ Python (host.py)
+# -*- coding: cp1251 -*-
+# fast6502.py - emu6502 (Free Pascal, В.) като споделена библиотека
+#   BIOS ($F000-$F01F) и входно-изходните портове в паметта се викат в Python (host.py)
 import ctypes, os
 _root=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LIB=os.environ.get('EMU6502LIB') or os.path.join(_root,'emu6502lib.dll' if os.name=='nt' else 'libemu6502lib.so')
@@ -13,7 +14,7 @@ L.emu_run.argtypes=[ctypes.c_int32,ctypes.c_uint64]; L.emu_run.restype=ctypes.c_
 MEM=memoryview((ctypes.c_ubyte*65536).from_address(L.emu_mem())).cast('B')
 PINS=(ctypes.c_uint64*65536).from_address(L.emu_prof_ins()); PCYC=(ctypes.c_uint64*65536).from_address(L.emu_prof_cyc())
 class FCPU:
-    """rd/wr: {Р°РґСЂРµСЃ: С„СѓРЅРєС†РёСЏ} РєР°РєС‚Рѕ РІ cpu6502.CPU; bios(adr, ay) -> ay; cmos: W65C02 (РїРѕ РїРѕРґСЂР°Р·Р±РёСЂР°РЅРµ) / NMOS"""
+    """rd/wr: {адрес: функция} както в cpu6502.CPU; bios(adr, ay) -> ay; cmos: W65C02 (по подразбиране) / NMOS"""
     def __init__(s,rd=None,wr=None,bios=None,cmos=True,prof=False):
         s.m=MEM; s.m[:]=bytes(65536); s.bios=bios; s.rd=rd or {}; s.wr=wr or {}; s.pc=0; s.err=None
         L.emu_set_cmos(int(cmos)); L.emu_reset_counts(); L.emu_prof(int(prof))
@@ -36,7 +37,7 @@ class FCPU:
         for a in s._ports: L.emu_io_port(a,0)
     steps=property(lambda s: L.emu_count(0))
     cycles=property(lambda s: L.emu_count(1))
-    def counts(s): return dict(zip(('РёРЅСЃС‚СЂСѓРєС†РёРё','С‚Р°РєС‚РѕРІРµ','РЅРѕРІР° СЃС‚СЂР°РЅРёС†Р° (РёРЅРґРµРєСЃ)','РІР·РµС‚Рё СЂР°Р·РєР»РѕРЅРµРЅРёСЏ','СЂР°Р·РєР»РѕРЅРµРЅРёСЏ РІ РЅРѕРІР° СЃС‚СЂР°РЅРёС†Р°','РґРµСЃРµС‚РёС‡РЅРё ADC/SBC'),(L.emu_count(k) for k in range(6))))
+    def counts(s): return dict(zip(('инструкции','тактове','нова страница (индекс)','взети разклонения','разклонения в нова страница','десетични ADC/SBC'),(L.emu_count(k) for k in range(6))))
     def reg(s,r): return L.emu_get_reg('AXYPS'.index(r) if r!='PC' else 5)
     def setreg(s,r,v): L.emu_set_reg('AXYPS'.index(r) if r!='PC' else 5,v)
     def profile(s): return PINS,PCYC
