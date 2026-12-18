@@ -115,6 +115,7 @@ type
 var
   cpu: tCPU6502;
   IoAny: boolean = false;
+  BrkReal: boolean = false;          { true: истински BRK (стек, вектор $FFFE); false: BRK спира емулатора }
   IoMap: array[word] of boolean;
   OpKind: array[byte] of byte;      { 0 = четене, 1 = запис, 2 = четене-промяна-запис }
   IoRd: TIoRd = nil;
@@ -338,7 +339,14 @@ uses crt;
   end;
 
 
-  procedure tCPU6502.BRK;  begin    Running := False;  end;
+  procedure tCPU6502.BRK;
+  begin
+    if not BrkReal then begin Running := False; exit; end;
+    PushAdr(PC + 2);                         { адресът след BRK и байта след него }
+    Push(p or $30);                          { B и бит 5 = 1 в копието в стека }
+    regs.pReg.SetFlag(fi);
+    PC := PageAdr($FFFE) - 1;                { -1: ExecEmul добавя 1 }
+  end;
 
   procedure tCPU6502.EOR;  begin a := regs.pReg.ZN(a  xor valPtr^); end;
 
@@ -397,7 +405,7 @@ uses crt;
 
   procedure tCPU6502.PLp;  begin p := (Pop and $CF) or $20; end;   { B не е истински флаг, бит 5 е винаги 1 }
 
-  procedure tCPU6502.rti;  begin plp; RTS; end;
+  procedure tCPU6502.rti;  begin plp; PC := PopAdr - 1; end;   { RTI връща точния адрес (без +1 като RTS) }
 
 
   procedure tCPU6502.ExecEmul(newPc: word);

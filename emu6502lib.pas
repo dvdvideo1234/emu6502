@@ -56,6 +56,7 @@ begin
   for i := 0 to $FFFF do if IoMap[i] then begin IoAny := true; break; end;
 end;
 procedure emu_set_cmos(on: longint); cdecl; begin Cmos := on <> 0; MakeTables; end;
+procedure emu_set_brk(real: longint); cdecl; begin BrkReal := real <> 0; end;
 procedure emu_reset_counts; cdecl;
 begin steps := 0; cycles := 0; cntPX := 0; cntBrPage := 0; cntBrTaken := 0; cntDec := 0;
       FillChar(ProfIns, SizeOf(ProfIns), 0); FillChar(ProfCyc, SizeOf(ProfCyc), 0); end;
@@ -108,7 +109,7 @@ begin
   result := 3;   { BRK / непознат код }
 end;
 
-exports emu_mem, emu_set_bios, emu_set_io, emu_io_port, emu_set_cmos, emu_reset_counts, emu_prof,
+exports emu_mem, emu_set_bios, emu_set_brk, emu_set_io, emu_io_port, emu_set_cmos, emu_reset_counts, emu_prof,
         emu_prof_ins, emu_prof_cyc, emu_count, emu_pc, emu_set_s, emu_get_reg, emu_set_reg, emu_run;
 begin
   MakeTables;
