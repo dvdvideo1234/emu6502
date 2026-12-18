@@ -1,4 +1,5 @@
-# test_vm СЃ emu6502 (Р±СЉСЂР·) СЃСЂРµС‰Сѓ cpu6502.py Рё NVM
+# -*- coding: cp1251 -*-
+# test_vm с emu6502 (бърз) срещу cpu6502.py и NVM
 import sys, os, glob, time
 D=os.environ.get('NVM65','new6502'); sys.path.insert(0,D); sys.path.insert(0,os.path.dirname(os.path.abspath(__file__))); os.chdir(D)
 import cpu6502, asm6502, run_nvm, host, fast6502
@@ -24,6 +25,6 @@ bad=0; T=[open(f).read() for f in sorted(glob.glob('tests_*.txt'))]
 for t in T:
     t0=time.time(); of,sf,r=runfast(t); t1=time.time(); os_,ss=runslow(t); t2=time.time(); on,n,x=run_nvm.run('kernel.f',t)
     ok=of==os_==on; bad+=not ok
-    print('OK ' if ok else 'DIFF', repr(t[:30]).ljust(34),'emu6502 %9d РёРЅСЃС‚СЂ %6.2fs | cpu6502.py %9d РёРЅСЃС‚СЂ %6.1fs | x%.0f'%(sf,t1-t0,ss,t2-t1,(t2-t1)/max(t1-t0,1e-3)), '' if sf==ss else 'Р‘Р РћР™ Р РђР—Р›РР§Р•Рќ')
+    print('OK ' if ok else 'DIFF', repr(t[:30]).ljust(34),'emu6502 %9d инстр %6.2fs | cpu6502.py %9d инстр %6.1fs | x%.0f'%(sf,t1-t0,ss,t2-t1,(t2-t1)/max(t1-t0,1e-3)), '' if sf==ss else 'БРОЙ РАЗЛИЧЕН')
     if not ok: print('--- emu6502:\n'+of[-400:]+'\n--- cpu6502:\n'+os_[-400:])
-print('РЅРµСѓСЃРїРµС€РЅРё',bad,'РѕС‚',len(T))
+print('неуспешни',bad,'от',len(T))

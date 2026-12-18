@@ -1,14 +1,14 @@
 library emu6502lib;
 {$mode objfpc}{$H+}
-{ Р‘РёР±Р»РёРѕС‚РµРєР° РѕРєРѕР»Рѕ EmuUnit (emu6502 РЅР° Р’.):
-  РїР°РјРµС‚, BIOS РЅР° $F000-$F01F, РІС…РѕРґРЅРѕ-РёР·С…РѕРґРЅРё РїРѕСЂС‚РѕРІРµ РІ РїР°РјРµС‚С‚Р°, Р±СЂРѕСЏС‡ РЅР° РёРЅСЃС‚СЂСѓРєС†РёРё Рё С‚Р°РєС‚РѕРІРµ,
-  РїСЂРѕС„РёР» РїРѕ Р°РґСЂРµСЃРё (Р±СЂРѕР№ РёР·РїСЉР»РЅРµРЅРёСЏ Рё С‚Р°РєС‚РѕРІРµ РЅР° РІСЃРµРєРё Р°РґСЂРµСЃ) }
+{ Библиотека около EmuUnit (emu6502 на В.):
+  памет, BIOS на $F000-$F01F, входно-изходни портове в паметта, брояч на инструкции и тактове,
+  профил по адреси (брой изпълнения и тактове на всеки адрес) }
 uses BaseUnit, EmuUnit;
 type TBiosCB = function(adr: longint; ay: longint): longint; cdecl;
      TQArr = array[word] of QWord;
 var bioscb: TBiosCB = nil; steps: QWord = 0; cycles: QWord = 0;
     cntPX: QWord = 0; cntBrPage: QWord = 0; cntBrTaken: QWord = 0; cntDec: QWord = 0;
-    BaseCyc: array[byte] of byte; PXcyc: array[byte] of byte;   { РѕСЃРЅРѕРІРЅРё С‚Р°РєС‚РѕРІРµ; +1 РїСЂРё РЅРѕРІР° СЃС‚СЂР°РЅРёС†Р° }
+    BaseCyc: array[byte] of byte; PXcyc: array[byte] of byte;   { основни тактове; +1 при нова страница }
     Prof: boolean = false; ProfIns, ProfCyc: TQArr;
 
 function nm(o: byte): string; begin result := cpu.fopers[cpu.fOpInds[o]].n; end;
@@ -62,7 +62,7 @@ begin steps := 0; cycles := 0; cntPX := 0; cntBrPage := 0; cntBrTaken := 0; cntD
 procedure emu_prof(on: longint); cdecl; begin Prof := on <> 0; end;
 function emu_prof_ins: pointer; cdecl; begin result := @ProfIns; end;
 function emu_prof_cyc: pointer; cdecl; begin result := @ProfCyc; end;
-{ k: 0 РёРЅСЃС‚СЂСѓРєС†РёРё, 1 С‚Р°РєС‚РѕРІРµ, 2 РЅРѕРІРё СЃС‚СЂР°РЅРёС†Рё (РёРЅРґРµРєСЃ), 3 РІР·РµС‚Рё СЂР°Р·РєР»РѕРЅРµРЅРёСЏ, 4 СЂР°Р·РєР»РѕРЅРµРЅРёСЏ РІ РЅРѕРІР° СЃС‚СЂР°РЅРёС†Р°, 5 РґРµСЃРµС‚РёС‡РЅРё ADC/SBC }
+{ k: 0 инструкции, 1 тактове, 2 нови страници (индекс), 3 взети разклонения, 4 разклонения в нова страница, 5 десетични ADC/SBC }
 function emu_count(k: longint): QWord; cdecl;
 begin
   case k of 0: result := steps; 1: result := cycles; 2: result := cntPX; 3: result := cntBrTaken;
@@ -75,7 +75,7 @@ begin case r of 0: result := cpu.a; 1: result := cpu.x; 2: result := cpu.y; 3: r
 procedure emu_set_reg(r, v: longint); cdecl;
 begin case r of 0: cpu.regs.aReg.fReg := v; 1: cpu.regs.xReg.fReg := v; 2: cpu.regs.yReg.fReg := v; 3: cpu.p := v; 4: cpu.regs.sReg.fReg := v; else cpu.pc := v; end; end;
 
-{ РёР·РїСЉР»РЅСЏРІР° РѕС‚ pc, РґРѕРєР°С‚Рѕ BIOS/РїРѕСЂС‚ РЅРµ СЃРїСЂРµ, BRK РёР»Рё maxsteps }
+{ изпълнява от pc, докато BIOS/порт не спре, BRK или maxsteps }
 function emu_run(pc: longint; maxsteps: QWord): longint; cdecl;
 var r: longint; p: word; o: byte; c: longint;
 begin
@@ -83,11 +83,11 @@ begin
   while cpu.Running do begin
     if steps >= maxsteps then exit(2);
     p := cpu.pc;
-    if (p >= $F000) and (p <= $F01F) then begin          { BIOS: A:Y -> A:Y, РїРѕСЃР»Рµ RTS (6 С‚Р°РєС‚Р°) }
+    if (p >= $F000) and (p <= $F01F) then begin          { BIOS: A:Y -> A:Y, после RTS (6 такта) }
       inc(steps);
       r := bioscb(p, (cpu.a shl 8) or cpu.y);
       if r < 0 then exit(1);
-      inc(cycles, 6);                                      { RTS; СЃР°РјР°С‚Р° РїРѕРґРїСЂРѕРіСЂР°РјР° РЅРµ СЃРµ Р±СЂРѕРё }
+      inc(cycles, 6);                                      { RTS; самата подпрограма не се брои }
       if Prof then begin inc(ProfIns[p]); inc(ProfCyc[p], 6); end;
       cpu.a := (r shr 8) and 255; cpu.regs.yReg.fReg := r and 255;
       cpu.pc := cpu.popAdr + 1;
@@ -95,7 +95,7 @@ begin
     end;
     o := cpu.fmemory[p]; DecExtra := 0;
     cpu.Execute;
-    if not cpu.Running and (o <> 0) then exit(1);           { СЃРїСЂСЏРЅ РѕС‚ РїРѕСЂС‚ }
+    if not cpu.Running and (o <> 0) then exit(1);           { спрян от порт }
     inc(steps);
     c := BaseCyc[o] + cpu.fExtra + DecExtra;
     if cpu.fPX then begin inc(cntPX); c := c + PXcyc[o]; end;
@@ -105,7 +105,7 @@ begin
     if Prof then begin inc(ProfIns[p]); inc(ProfCyc[p], c); end;
     cpu.pc := cpu.pc + 1;
   end;
-  result := 3;   { BRK / РЅРµРїРѕР·РЅР°С‚ РєРѕРґ }
+  result := 3;   { BRK / непознат код }
 end;
 
 exports emu_mem, emu_set_bios, emu_set_io, emu_io_port, emu_set_cmos, emu_reset_counts, emu_prof,

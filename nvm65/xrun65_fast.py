@@ -1,4 +1,5 @@
-# РєСЂРѕСЃРєРѕРјРїРёР»Р°С†РёСЏ РЅР° NVM65 (XCOMP KT.F) РЅР° 6502 СЃ emu6502; NVM65=<РїР°РїРєР°С‚Р° new6502>, CPU=nmos Р·Р° NMOS
+# -*- coding: cp1251 -*-
+# кроскомпилация на NVM65 (XCOMP KT.F) на 6502 с emu6502; NVM65=<папката new6502>, CPU=nmos за NMOS
 import sys, os, time
 D=os.environ.get('NVM65','new6502'); sys.path.insert(0,D); sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 import nibforth, asm6502, host, nvm
@@ -6,9 +7,9 @@ D=D.rstrip('/\\')+'/'
 src=open(D+'N65FORTH.src',encoding='utf-8').read()
 org,vm,sym=asm6502.assemble(src+'\n  align 2\nforth:\n')
 kern=open(sys.argv[1] if len(sys.argv)>1 else D+'kernel.f',encoding='utf-8').read()
-# KT: СЏРґСЂРѕС‚Рѕ Р±РµР· CODE>/ASM (РµС‚Р°Рї 5) - (FINDX) СЃС‚Р°РІР° РїСЂР°Р·РЅР° РґСѓРјР°
+# KT: ядрото без CODE>/ASM (етап 5) - (FINDX) става празна дума
 kt=kern
-# РґРѕРјР°РєРёРЅСЉС‚: СЃСЉС‰РѕС‚Рѕ СЏРґСЂРѕ, СЃРіР»РѕР±РµРЅРѕ РЅР° $3000, Р±РµР· РјР°С…Р°РЅРµ РЅР° РёРјРµРЅР°С‚Р°
+# домакинът: същото ядро, сглобено на $3000, без махане на имената
 hx=nibforth.build(kern,base=0x3000,strip=False)
 vms=''.join('$%X VMSYM %s\n'%(v,k.upper()) for k,v in sorted(sym.items()))
 L1=lambda s: s.encode('utf-8').decode('latin1')
@@ -34,11 +35,11 @@ for a in range(0x300,sym['forth']):
         i=bisect.bisect_right(A,a)-1; k=L[i][1]; x=agg.setdefault(k,[0,0]); x[0]+=PI[a]; x[1]+=PC[a]
 oth=sum(PC[a] for a in range(65536) if not (0x300<=a<sym['forth'])); T=c.cycles
 json.dump({'cmos':CMOS,'counts':c.counts(),'agg':agg,'other':oth},open('prof_%s.json'%('c02' if CMOS else 'nmos'),'w'),ensure_ascii=False)
-for k,(n,cy) in sorted(agg.items(),key=lambda x:-x[1][1])[:22]: print('  %-14s РёРЅСЃС‚СЂ %11d  С‚Р°РєС‚РѕРІРµ %11d  %5.1f%%'%(k,n,cy,100*cy/T))
-print('  РёР·РІСЉРЅ VM (BIOS)', oth)
+for k,(n,cy) in sorted(agg.items(),key=lambda x:-x[1][1])[:22]: print('  %-14s инстр %11d  тактове %11d  %5.1f%%'%(k,n,cy,100*cy/T))
+print('  извън VM (BIOS)', oth)
 out=h.wfiles.get('OUT.BIN'); print('OUT',len(out) if out else None)
 nibforth.SHORTLIT=False
 class X2(nibforth.X):
     def __init__(s,*a,**k): super().__init__(*a,**k); s.tail=False
 nibforth.X=X2
-ref=nibforth.build(kt,base=sym['forth']).image(); print('СЃСЉС‰РёСЏС‚ РєР°С‚Рѕ РµС‚Р°Р»РѕРЅР°:', bytes(out)==ref)
+ref=nibforth.build(kt,base=sym['forth']).image(); print('същият като еталона:', bytes(out)==ref)

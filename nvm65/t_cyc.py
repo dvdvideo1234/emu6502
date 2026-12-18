@@ -1,4 +1,5 @@
-# СЃРІРµСЂРєР° РЅР° С‚Р°РєС‚РѕРІРµС‚Рµ: emu6502 (NMOS) СЃСЂРµС‰Сѓ РѕС‚РґРµР»РµРЅ СЃРїСЂР°РІРѕС‡РµРЅ Р±СЂРѕСЏС‡ РІСЉСЂС…Сѓ cpu6502.py
+# -*- coding: cp1251 -*-
+# сверка на тактовете: emu6502 (NMOS) срещу отделен справочен брояч върху cpu6502.py
 import sys, os
 D=os.environ.get('NVM65','new6502'); sys.path.insert(0,D); sys.path.insert(0,os.path.dirname(os.path.abspath(__file__))); os.chdir(D)
 import cpu6502, asm6502, host, fast6502
@@ -40,6 +41,6 @@ try:
             if (c.pc>>8)!=((pc+2)>>8): k+=1; brp+=1
         cyc+=k
 except host.Done: pass
-print('СЃРїСЂР°РІРѕС‡РµРЅ: РёРЅСЃС‚СЂСѓРєС†РёРё %d С‚Р°РєС‚РѕРІРµ %d РЅРѕРІР° СЃС‚СЂР°РЅРёС†Р° %d РІР·РµС‚Рё СЂР°Р·РєР»РѕРЅРµРЅРёСЏ %d РІ РЅРѕРІР° СЃС‚СЂР°РЅРёС†Р° %d'%(c.steps,cyc,px,br,brp))
+print('справочен: инструкции %d тактове %d нова страница %d взети разклонения %d в нова страница %d'%(c.steps,cyc,px,br,brp))
 f=fast6502.FCPU(bios=None,cmos=False); f.m[0x300:0x300+len(data)]=data; h2=host.Host(f.m,text); f.bios=h2.bios; f.pc=sym['init']; f.run()
-print('emu6502  :',f.counts()); print('РµРґРЅР°РєСЉРІ РёР·С…РѕРґ:',h.out==h2.out)
+print('emu6502  :',f.counts()); print('еднакъв изход:',h.out==h2.out)
