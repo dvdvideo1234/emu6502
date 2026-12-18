@@ -57,7 +57,12 @@ type
   function byte2bin(nr: byte): str15;
   function divmod(var w: dword; d: dword): dword;
   function fromTwosCom(v, mask: BYTE): integer;
+  {$asmMode intel}
   function  ROLD(d: dword; ind: byte): dword;
+
+var
+  Cmos: boolean = true;      { W65C02 (Neo6502): N,Z от десетичния резултат, +1 такт }
+  DecExtra: byte = 0;
 
 const
   testary: array[0..8] of byte = ($a2,1, $ca, $ca, $a0, $ff, $c8, $c8, 0);
@@ -66,18 +71,13 @@ implementation
 
 {num2hex}
 
-  function divmod(var w: dword; d: dword): dword; {$asmMode intel}
+  function divmod(var w: dword; d: dword): dword;   { чист Pascal: работи и на 64 бита }
   begin
-    asm
-       xor edx,edx
-       mov ecx,w
-       mov eax,[ecx]
-       div d
-       mov [ecx],eax
-       mov Result,edx
-    end;
+    Result := w mod d;
+    w := w div d;
   end;
 
+  {$asmMode intel}
   function  ROLD(d: dword; ind: byte): dword;
   label stayz;
   begin asm
@@ -224,18 +224,31 @@ end; end;
   end;
 
 procedure tRegisters.SB(Value: byte);
-  var  r: integer;   v: byte;
+  var  r, al: integer;   v, c: byte;
   begin
-    v := aReg.fReg;
-    if pReg.Getflag(fd) then  begin
-      r := FromBCD(v) - FromBCD(Value) - Ord(not odd(pReg.fReg));
-      aReg.fReg := ToBCD(r mod 100);
-    end   else   begin
-      r := aReg.fReg - Value - Ord(not odd(pReg.fReg));
-      aReg.fReg := r and $ff;
-    end;
+    v := aReg.fReg; c := Ord(odd(pReg.fReg));
+    r := v - Value - 1 + c;                                  { двоичен резултат: C и V }
     preg.setflag(fc, r >= 0);
     preg.setflag(fv, (v xor Value) and (v xor r) and $80 <> 0);
+    if pReg.Getflag(fd) then begin
+      if Cmos then begin                                     { 65C02 }
+        al := (v and $0F) - (Value and $0F) + c - 1;
+        if r < 0 then r := r - $60;
+        if al < 0 then r := r - $06;
+        aReg.fReg := r and $ff;
+        preg.zn(aReg.fReg); DecExtra := 1;
+      end else begin                                         { NMOS: N, V, Z от двоичния резултат }
+        preg.zn(r and $ff);
+        al := (v and $0F) - (Value and $0F) + c - 1;
+        if al < 0 then al := ((al - $06) and $0F) - $10;
+        r := (v and $F0) - (Value and $F0) + al;
+        if r < 0 then r := r - $60;
+        aReg.fReg := r and $ff;
+      end;
+    end else begin
+      aReg.fReg := r and $ff;
+      preg.zn(aReg.fReg);
+    end;
   end;
 
   procedure  tRegisters.cp(reg, value: byte);
@@ -247,19 +260,30 @@ procedure tRegisters.SB(Value: byte);
   end;
 
   procedure tRegisters.AD(Value: byte);
-    var  r: integer;   v: byte;
+    var  r, al, sv: integer;   v, c: byte;
     begin
-      v := aReg.fReg;
-      if preg.Getflag(fd) then   begin
-        r := FromBCD(v) + FromBCD(Value) + Ord(odd(pReg.fReg));
-        aReg.fReg := ToBCD(r mod 100);
-        preg.setflag(fc, r > 99);
-      end   else  begin
-        r := v + Value + Ord(odd(pReg.fReg));
+      v := aReg.fReg; c := Ord(odd(pReg.fReg));
+      if preg.Getflag(fd) then begin
+        al := (v and $0F) + (Value and $0F) + c;
+        if al >= $0A then al := ((al + $06) and $0F) + $10;
+        r := (v and $F0) + (Value and $F0) + al;
+        sv := shortint(v and $F0) + shortint(Value and $F0) + al;
+        preg.setflag(fv, (sv < -128) or (sv > 127));
+        if not Cmos then begin
+          preg.zn(r and $ff);                                { NMOS: N от междинния, Z от двоичния }
+          preg.setflag(fz, ((v + Value + c) and $ff) = 0);
+        end;
+        if r >= $A0 then r := r + $60;
+        preg.setflag(fc, r >= $100);
         aReg.fReg := r and $ff;
+        if Cmos then begin preg.zn(aReg.fReg); DecExtra := 1; end;
+      end else begin
+        r := v + Value + c;
         preg.setflag(fc, r > $ff);
+        preg.setflag(fv, (not (v xor Value)) and (v xor r) and $80 <> 0);
+        aReg.fReg := r and $ff;
+        preg.zn(aReg.fReg);
       end;
-      preg.setflag(fv, (not (v xor Value)) and (v xor r) and $80 <> 0);
     end;
 
   procedure  tRegisters.RL(var b: byte; f: boolean);
