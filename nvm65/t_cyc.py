@@ -3,7 +3,7 @@
 import sys, os
 D=os.environ.get('NVM65','new6502'); sys.path.insert(0,D); sys.path.insert(0,os.path.dirname(os.path.abspath(__file__))); os.chdir(D)
 import cpu6502, asm6502, host, fast6502
-src=open('N65FORTH.src',encoding='utf-8').read(); org,vm,sym=asm6502.assemble(src+'\n  align 2\nforth:\n')
+src=open('N65FORTH.src',encoding='cp1251').read(); org,vm,sym=asm6502.assemble(src+'\n  align 2\nforth:\n')
 data=open('N65FORTH.bin','rb').read(); text=open(sys.argv[1] if len(sys.argv)>1 else 'tests_arith.txt').read()
 RMW={'inc','dec','asl','lsr','rol','ror'}; ST={'sta','stx','sty'}
 def base(mn,md):

@@ -3,7 +3,7 @@
 import sys, os, glob, time
 D=os.environ.get('NVM65','new6502'); sys.path.insert(0,D); sys.path.insert(0,os.path.dirname(os.path.abspath(__file__))); os.chdir(D)
 import cpu6502, asm6502, run_nvm, host, fast6502
-src=open('N65FORTH.src',encoding='utf-8').read()
+src=open('N65FORTH.src',encoding='cp1251').read()
 org,vm,sym=asm6502.assemble(src+'\n  align 2\nforth:\n')
 data=open('N65FORTH.bin','rb').read()
 def runfast(text):

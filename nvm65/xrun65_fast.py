@@ -4,16 +4,16 @@ import sys, os, time
 D=os.environ.get('NVM65','new6502'); sys.path.insert(0,D); sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 import nibforth, asm6502, host, nvm
 D=D.rstrip('/\\')+'/'
-src=open(D+'N65FORTH.src',encoding='utf-8').read()
+src=open(D+'N65FORTH.src',encoding='cp1251').read()
 org,vm,sym=asm6502.assemble(src+'\n  align 2\nforth:\n')
-kern=open(sys.argv[1] if len(sys.argv)>1 else D+'kernel.f',encoding='utf-8').read()
+kern=open(sys.argv[1] if len(sys.argv)>1 else D+'kernel.f',encoding='cp1251').read()
 # KT: ядрото без CODE>/ASM (етап 5) - (FINDX) става празна дума
 kt=kern
 # домакинът: същото ядро, сглобено на $3000, без махане на имената
 hx=nibforth.build(kern,base=0x3000,strip=False)
 vms=''.join('$%X VMSYM %s\n'%(v,k.upper()) for k,v in sorted(sym.items()))
-L1=lambda s: s.encode('utf-8').decode('latin1')
-files={'XCOMP.F':L1(open(D+'XCOMP.F',encoding='utf-8').read()),'VMSYMS.F':vms,'KT.F':L1(kt)}
+L1=lambda s: s.encode('cp1251').decode('latin1')
+files={'XCOMP.F':L1(open(D+'XCOMP.F',encoding='cp1251').read()),'VMSYMS.F':vms,'KT.F':L1(kt)}
 mem=bytearray(65536); img=hx.image(); mem[hx.base:hx.base+len(img)]=img
 h=host.Host(mem,'LOAD XCOMP.F\nLOAD VMSYMS.F\nXCOMP KT.F\nXIMAGE SAVE OUT.BIN\n',files)
 hx.vmsyms()
