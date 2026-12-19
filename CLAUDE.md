@@ -1,47 +1,47 @@
-# CLAUDE.md - rules for working on emu6502
+# CLAUDE.md – правила за работа по emu6502
 
-## Language
+## Език
 
-- Reply to the user in Bulgarian.
+- Отговаряй на потребителя на български.
 
-## Text encoding: CP1251
+## Кодиране на текста: CP1251
 
-- All text files of the project are CP1251 (one byte per character, readable under Windows).
-  New and edited files stay CP1251; keep CRLF line endings where the original has them.
-- Python files start with `# -*- coding: cp1251 -*-` and open text files with `encoding='cp1251'`.
-- Shell heredocs and most tools write UTF-8: convert such output to CP1251 before committing
-  (`iconv -f utf-8 -t cp1251`), and never leave UTF-8 bytes in a file that declares cp1251.
-- Characters missing from CP1251:
-  - U+045D (Cyrillic i with grave, the standalone pronoun) -> U+0439 (short i). There is no
-    other reading of the standalone word, so this is always the replacement.
-  - arrow U+2192 -> `->`, minus sign U+2212 -> `-`; other symbols: a plain ASCII equivalent.
-- This file itself is plain ASCII on purpose, so it reads the same in CP1251 and UTF-8.
-- Binary files (.docx, .xlsx, .bin, .com) are not converted.
+- Всички текстови файлове на проекта са в CP1251 (по един байт на знак, четат се и под Windows).
+  Новите и редактираните файлове остават в CP1251; запазвай CRLF там, където го има в оригинала.
+- Python файловете започват с `# -*- coding: cp1251 -*-` и отварят текстовите файлове с `encoding='cp1251'`.
+- Heredoc в обвивката и повечето инструменти пишат UTF-8: преобразувай такъв изход в CP1251 преди
+  запис в хранилището (`iconv -f utf-8 -t cp1251`) и никога не оставяй UTF-8 байтове във файл,
+  който обявява cp1251.
+- Знаци, които ги няма в CP1251:
+  - „ѝ“ (самостоятелното местоимение) се пише „й“ – друг смисъл няма, затова замяната е винаги тази;
+  - „→“ се пише `->`, „−“ (знак минус) се пише `-`; другите символи – с близък ASCII заместител.
+- Изключение: този файл (`CLAUDE.md`) е в UTF-8, защото Claude го чете като UTF-8.
+- Двоичните файлове (.docx, .xlsx, .bin, .com) не се преобразуват.
 
-## Working with files
+## Работа с файлове
 
-- Before overwriting one of the user's files, keep a copy with the suffix `.ORIG`.
-- Do not write into the user's own computer folders unless asked.
-- Files of ideas (such as `NVM65_IDEI.txt`) are append-only: never edit or delete existing text.
+- Преди да презапишеш файл на потребителя, запази копие с наставка `.ORIG`.
+- Не пиши в папките на компютъра на потребителя, освен ако не е поискано.
+- Файловете с идеи (например `NVM65_IDEI.txt`) само се допълват: не редактирай и не трий наличния текст.
 
 ## Git
 
-- Work in a separate branch and open a pull request; never push directly to the main branches.
-- Do not rewrite published history (no force-push) unless asked.
-- In sandboxed sessions GraphQL may be blocked: open pull requests with the REST API
-  (`gh api repos/<owner>/<repo>/pulls -f title=... -f head=... -f base=...`).
+- Работи в отделен клон и отваряй заявка за сливане; никога не пиши директно в основните клонове.
+- Не пренаписвай публикувана история (без force-push), освен ако не е поискано.
+- В затворени среди GraphQL може да е блокиран: заявките за сливане се отварят през REST
+  (`gh api repos/<собственик>/<хранилище>/pulls -f title=... -f head=... -f base=...`).
 
-## Checkpoints
+## Контролни точки
 
-- "CP!" (or the Bulgarian for "checkpoint") means: make a checkpoint (skill `cp`), labelled `CP_YYYY-MM-DD_HHMM`,
-  with a summary .md (goal, done, decisions, files, open questions, next steps) and a copy of the working
-  files. Never delete or overwrite the originals.
+- „CP!“ (или „контролна точка“) означава: направи контролна точка (умението `cp`) с етикет
+  `CP_ГГГГ-ММ-ДД_ЧЧММ`, резюме .md (цел, свършено, решения, файлове, отворени въпроси, следващи стъпки)
+  и копие на работните файлове. Никога не трий и не презаписвай оригиналите.
 
-## This repository
+## Това хранилище
 
-- 6502 / W65C02 emulator in Free Pascal, plus a shared library and Python wrappers.
-- Main branch: `main`.
-- `nvm65/`: scripts that run NVM65 on the emulator (`fast6502.py`, `test_vm_fast.py`, `xrun65_fast.py`, ...);
-  they read the NVM65 sources as CP1251 (`NVM65`, `EMU6502LIB` environment variables).
-- Keep the CPU checks passing after changes: Klaus Dormann's functional test (NMOS and W65C02) and
-  the decimal-mode test.
+- Емулатор на 6502 / W65C02 на Free Pascal, плюс споделена библиотека и обвивки за Python.
+- Основният клон е `main`.
+- `nvm65/`: скриптове, които пускат NVM65 на емулатора (`fast6502.py`, `test_vm_fast.py`, `xrun65_fast.py`, ...);
+  четат изходниците на NVM65 като CP1251 (променливите `NVM65` и `EMU6502LIB`).
+- След промени проверките на процесора трябва да минават: функционалният тест на Клаус Дорман
+  (NMOS и W65C02) и тестът на десетичния режим.
