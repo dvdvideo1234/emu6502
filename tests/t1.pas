@@ -11,12 +11,12 @@ begin
   writeln(name:8, '  A=', byte2hex(cpu.a), ' X=', byte2hex(cpu.x), ' Y=', byte2hex(cpu.y), ' PC=', word2hex(cpu.pc));
 end;
 begin
-  // JMP $0806 ; LDA #1 ; BRK ; LDA #2 ; BRK          -> РѕС‡Р°РєРІР°РЅРѕ A=02
+  // JMP $0806 ; LDA #1 ; BRK ; LDA #2 ; BRK          -> очаквано A=02
   run('JMP', [$4C,$06,$08, $A9,$01, $00, $A9,$02, $00], $800);
-  // LDX #3 ; DEX ; BNE -3 ; BRK                       -> РѕС‡Р°РєРІР°РЅРѕ X=00
+  // LDX #3 ; DEX ; BNE -3 ; BRK                       -> очаквано X=00
   run('BNE', [$A2,$03, $CA, $D0,$FD, $00], $800);
-  // LDA #0 ; BEQ +2 ; LDY #1 ; LDX #9 ; BRK           -> РѕС‡Р°РєРІР°РЅРѕ Y=00 X=09
+  // LDA #0 ; BEQ +2 ; LDY #1 ; LDX #9 ; BRK           -> очаквано Y=00 X=09
   run('BEQ', [$A9,$00, $F0,$02, $A0,$01, $A2,$09, $00], $800);
-  // JSR $0810 ; LDY #5 ; BRK ; ... $0810: LDA #7 ; RTS -> РѕС‡Р°РєРІР°РЅРѕ A=07 Y=05
+  // JSR $0810 ; LDY #5 ; BRK ; ... $0810: LDA #7 ; RTS -> очаквано A=07 Y=05
   run('JSR/RTS', [$20,$10,$08, $A0,$05, $00, 0,0,0,0,0,0,0,0,0,0, $A9,$07, $60], $800);
 end.

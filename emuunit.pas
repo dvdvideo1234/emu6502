@@ -42,8 +42,8 @@ type
 
     VALptr: bytep;
     fopc: byte;
-    fPX: boolean;      { РёРЅРґРµРєСЃСЉС‚ Рµ РјРёРЅР°Р» РІ РґСЂСѓРіР° СЃС‚СЂР°РЅРёС†Р° }
-    fExtra: byte;      { РґРѕРїСЉР»РЅРёС‚РµР»РЅРё С‚Р°РєС‚РѕРІРµ: РІР·РµС‚Рѕ СЂР°Р·РєР»РѕРЅРµРЅРёРµ / СЃС‚СЂР°РЅРёС†Р° }
+    fPX: boolean;      { индексът е минал в друга страница }
+    fExtra: byte;      { допълнителни тактове: взето разклонение / страница }
     IoScratch: byte;
     fadrs: aType;
     fAdressation: array[aType] of FuncType;
@@ -115,8 +115,9 @@ type
 var
   cpu: tCPU6502;
   IoAny: boolean = false;
+  BrkReal: boolean = false;          { true: истински BRK (стек, вектор $FFFE); false: BRK спира емулатора }
   IoMap: array[word] of boolean;
-  OpKind: array[byte] of byte;      { 0 = С‡РµС‚РµРЅРµ, 1 = Р·Р°РїРёСЃ, 2 = С‡РµС‚РµРЅРµ-РїСЂРѕРјСЏРЅР°-Р·Р°РїРёСЃ }
+  OpKind: array[byte] of byte;      { 0 = четене, 1 = запис, 2 = четене-промяна-запис }
   IoRd: TIoRd = nil;
   IoWr: TIoWr = nil;
   counter: word;
@@ -190,8 +191,8 @@ uses crt;
               (aim, az, ara, aA, aRa, azy, aAY, aay);
   var ind: byte;
   begin  ind := fOpInds[a];
-    if (a and $1F) = $10 then exit(aRl);            { СЂР°Р·РєР»РѕРЅРµРЅРёСЏС‚Р°: РѕС‚РјРµСЃС‚РІР°РЅРµС‚Рѕ Рµ СЃР»РµРґ РєРѕРґР° }
-    if a = $4C then exit(aRa);                      { JMP abs: Р°РґСЂРµСЃСЉС‚ СЃРµ С‡РµС‚Рµ РІ JPA }
+    if (a and $1F) = $10 then exit(aRl);            { разклоненията: отместването е след кода }
+    if a = $4C then exit(aRa);                      { JMP abs: адресът се чете в JPA }
     if (ind = 0) or (fOpers[ind].a = aONLY) then exit(aRa);
     result := bType((a shr 2) and 7);
     case (a and 3) of
@@ -222,7 +223,7 @@ uses crt;
         crt.readkey;
       end;
     valPtr := fAdressation[fadrs]();
-    if IoAny then begin                                  { РІС…РѕРґРЅРѕ-РёР·С…РѕРґРЅРё РїРѕСЂС‚РѕРІРµ РІ РїР°РјРµС‚С‚Р° }
+    if IoAny then begin                                  { входно-изходни портове в паметта }
       d := PtrUInt(valPtr) - PtrUInt(@fmemory[0]);
       if (d <= $FFFF) and IoMap[d] then begin
         k := OpKind[fopc]; IoScratch := fmemory[d];
@@ -325,7 +326,7 @@ uses crt;
   var n: word;
   begin
     if odd(fopc shr 5) = (AfLAGS[fopc shr 6] in state) then begin
-      n := word(PC + 1 + shortInt(valPtr^));               { Р°РґСЂРµСЃСЉС‚ СЃР»РµРґ СЂР°Р·РєР»РѕРЅРµРЅРёРµС‚Рѕ + РѕС‚РјРµСЃС‚РІР°РЅРµС‚Рѕ }
+      n := word(PC + 1 + shortInt(valPtr^));               { адресът след разклонението + отместването }
       fExtra := 1 + Ord(hi(n) <> hi(word(PC + 1)));
       PC := n - 1;
     end;
@@ -338,7 +339,14 @@ uses crt;
   end;
 
 
-  procedure tCPU6502.BRK;  begin    Running := False;  end;
+  procedure tCPU6502.BRK;
+  begin
+    if not BrkReal then begin Running := False; exit; end;
+    PushAdr(PC + 2);                         { адресът след BRK и байта след него }
+    Push(p or $30);                          { B и бит 5 = 1 в копието в стека }
+    regs.pReg.SetFlag(fi);
+    PC := PageAdr($FFFE) - 1;                { -1: ExecEmul добавя 1 }
+  end;
 
   procedure tCPU6502.EOR;  begin a := regs.pReg.ZN(a  xor valPtr^); end;
 
@@ -393,11 +401,11 @@ uses crt;
 
   procedure tCPU6502.PLA;  begin A := Pop; end;
 
-  procedure tCPU6502.PHp;  begin Push(p or $30); end;        { B Рё Р±РёС‚ 5 СЃР° 1 РІ РєРѕРїРёРµС‚Рѕ РІ СЃС‚РµРєР° }
+  procedure tCPU6502.PHp;  begin Push(p or $30); end;        { B и бит 5 са 1 в копието в стека }
 
-  procedure tCPU6502.PLp;  begin p := (Pop and $CF) or $20; end;   { B РЅРµ Рµ РёСЃС‚РёРЅСЃРєРё С„Р»Р°Рі, Р±РёС‚ 5 Рµ РІРёРЅР°РіРё 1 }
+  procedure tCPU6502.PLp;  begin p := (Pop and $CF) or $20; end;   { B не е истински флаг, бит 5 е винаги 1 }
 
-  procedure tCPU6502.rti;  begin plp; RTS; end;
+  procedure tCPU6502.rti;  begin plp; PC := PopAdr - 1; end;   { RTI връща точния адрес (без +1 като RTS) }
 
 
   procedure tCPU6502.ExecEmul(newPc: word);
