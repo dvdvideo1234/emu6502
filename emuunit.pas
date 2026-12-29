@@ -8,7 +8,8 @@ uses
   Classes, SysUtils, BaseUnit;
 
 type
-  aType = (aIX, aZ, aIM, aA, aIY, aZX, aAY, aAX, aZY, aRa, aRl, aI);
+  aType = (aIX, aZ, aIM, aA, aIY, aZX, aAY, aAX, aZY, aRa, aRl, aI,
+           aZI, aXI, aZR);          { 65C02: (zp)   (abs,X)   zp,отместване }
   bType = aIx..aAx;
   TypeSet = packed set of bType;
   TProcType = procedure() of object; // Method type
@@ -22,9 +23,14 @@ type
   end;
   operType = array of oper;
 
+  extOp = record                    { код, който го има само в 65C02 }
+    o, ind: byte;
+    a: aType;
+  end;
+
 
 const
-  aLen: array[atype] of byte = (1,1,1,2,1,1,2,2,1,0,1,2);
+  aLen: array[atype] of byte = (1,1,1,2,1,1,2,2,1,0,1,2,1,2,2);
   aOnly = [aIX];
   aAll = [aIX, aZ, aIM, aA, aIY, aZX, aAY, aAX];
   aShift = [aZ, aA, aZX, aAX];
@@ -39,6 +45,7 @@ type
 
     fDebug: boolean;
     Running: boolean;
+    Halted: boolean;   { спрян от WAI или STP }
 
     VALptr: bytep;
     fopc: byte;
@@ -51,15 +58,18 @@ type
     //fopcodes: array[byte] of tProctype;
     fprecode: array[byte] of aType;
     fOpInds: byteAry;
+    fExt: array of extOp;
     fmemory: wordAdressable;
 
   public
     procedure Execute;          function  disasm(adr, cnt: word): word;
+    procedure SetModel;         { включва или изключва кодовете на 65C02 според Cmos }
     procedure TablesMaker;      function  precodX(a: byte): atype;
 
     function  NextByte: byte;   function  Fetch(address: word): byte;
     function  NextWord: word;   procedure Store(address: word; Value: byte);
     function  PageAdr(adr: word): word;
+    function  WordAt(adr: word): word;
 
     function  pop: byte;        procedure push(b: byte);
     function  popAdr: word;     procedure pushAdr(w: word);
@@ -74,6 +84,7 @@ type
     function aINDY(): bytep;    function aZPX(): bytep;
     function aABSY(): bytep;    function aABSX(): bytep;
     function aZPY(): bytep;     function aRacc():bytep;
+    function aINDZ(): bytep;
 
     {page1}
     procedure ORA;    procedure ANDm;   procedure EOR;    procedure ADC;
@@ -92,6 +103,12 @@ type
     procedure PLA;    procedure PHa;    procedure PHp;    procedure PLp;
     procedure BIT;    procedure INY;    procedure DEY;    procedure INX;
     procedure TAY;    procedure TYA;    procedure rti;
+
+    {65C02}
+    procedure BRA;    procedure STZ;    procedure TRB;    procedure TSB;
+    procedure PHX;    procedure PHY;    procedure PLX;    procedure PLY;
+    procedure BTI;    procedure JPX;    procedure RMB;    procedure SMB;
+    procedure BBR;    procedure BBS;    procedure WAI;    procedure STP;
 
     constructor Create(StackBase: byte = 1);
     destructor Done;
@@ -142,6 +159,12 @@ uses crt;
     wordRec(Result).lo := Fetch(adr);
     Inc(wordRec(adr).Lo);
     wordRec(Result).hi := Fetch(adr);
+  end;
+
+  function tCPU6502.WordAt(adr: word): word;      { без грешката на NMOS в края на страницата }
+  begin
+    wordRec(Result).lo := Fetch(adr);
+    wordRec(Result).hi := Fetch(word(adr + 1));
   end;
 
   procedure tCPU6502.doPatch(adr: word; Patch: byteAry);
@@ -294,6 +317,11 @@ uses crt;
     Result := @fmemory[byte(NextByte + Y)];
   end;
 
+  function tCPU6502.aINDZ(): bytep;
+  begin                      { ORA (ZP) }
+    Result := @fmemory[PageAdr(NextByte)];
+  end;
+
   function tCPU6502.aracc: bytep;
   begin
     result := @regs.aReg.fReg;
@@ -345,6 +373,7 @@ uses crt;
     PushAdr(PC + 2);                         { адресът след BRK и байта след него }
     Push(p or $30);                          { B и бит 5 = 1 в копието в стека }
     regs.pReg.SetFlag(fi);
+    if Cmos then regs.pReg.clrFlag(fd);      { 65C02 }
     PC := PageAdr($FFFE) - 1;                { -1: ExecEmul добавя 1 }
   end;
 
@@ -391,7 +420,7 @@ uses crt;
 
   procedure tCPU6502.JPA;  begin PC := NextWord - 1; end;
 
-  procedure tCPU6502.JPI;  begin PC := PageAdr(NextWord) - 1; end;
+  procedure tCPU6502.JPI;  begin if Cmos then PC := WordAt(NextWord) - 1 else PC := PageAdr(NextWord) - 1; end;
 
   procedure tCPU6502.JSR;  begin PushAdr(Pc + 2); JPA; end;
 
@@ -408,9 +437,68 @@ uses crt;
   procedure tCPU6502.rti;  begin plp; PC := PopAdr - 1; end;   { RTI връща точния адрес (без +1 като RTS) }
 
 
+  { ---- 65C02 }
+
+  procedure tCPU6502.BRA;
+  var n: word;
+  begin
+    n := word(PC + 1 + shortInt(valPtr^));
+    fExtra := 1 + Ord(hi(n) <> hi(word(PC + 1)));
+    PC := n - 1;
+  end;
+
+  procedure tCPU6502.STZ;  begin valPtr^ := 0; end;
+
+  procedure tCPU6502.TRB;                                    { само Z, от A and M }
+  begin
+    regs.pReg.SetFlag(fz, (A and valPtr^) = 0);
+    valPtr^ := valPtr^ and not A;
+  end;
+
+  procedure tCPU6502.TSB;
+  begin
+    regs.pReg.SetFlag(fz, (A and valPtr^) = 0);
+    valPtr^ := valPtr^ or A;
+  end;
+
+  procedure tCPU6502.BTI;  begin regs.pReg.SetFlag(fz, (A and valPtr^) = 0); end;   { BIT #: N и V не се сменят }
+
+  procedure tCPU6502.PHX;  begin Push(x); end;
+
+  procedure tCPU6502.PHY;  begin Push(y); end;
+
+  procedure tCPU6502.PLX;  begin X := Pop; end;
+
+  procedure tCPU6502.PLY;  begin Y := Pop; end;
+
+  procedure tCPU6502.JPX;  begin PC := WordAt(word(NextWord + X)) - 1; end;
+
+  procedure tCPU6502.RMB;  begin valPtr^ := valPtr^ and not byte(1 shl ((fopc shr 4) and 7)); end;
+
+  procedure tCPU6502.SMB;  begin valPtr^ := valPtr^ or byte(1 shl ((fopc shr 4) and 7)); end;
+
+  procedure tCPU6502.BBR;
+  var v: byte;
+  begin
+    v := valPtr^; valPtr := @fmemory[word(PC + 1)]; PC := PC + 1;
+    if v and (1 shl ((fopc shr 4) and 7)) = 0 then BRA;
+  end;
+
+  procedure tCPU6502.BBS;
+  var v: byte;
+  begin
+    v := valPtr^; valPtr := @fmemory[word(PC + 1)]; PC := PC + 1;
+    if v and (1 shl ((fopc shr 4) and 7)) <> 0 then BRA;
+  end;
+
+  procedure tCPU6502.WAI;  begin PC := PC + 1; Halted := True; Running := False; end;   { прекъсвания няма: спира, PC е след него }
+
+  procedure tCPU6502.STP;  begin Halted := True; Running := False; end;                 { PC остава на него }
+
+
   procedure tCPU6502.ExecEmul(newPc: word);
   begin
-    Running := True;
+    Running := True; Halted := False;
     pc := newPc;
     while (Running) do
     begin
@@ -455,13 +543,14 @@ uses crt;
   destructor tCPU6502.Done;
   begin
     fopers := nil;
+    fExt := nil;
     fOpInds := nil;
   end;
 
 
   procedure tCPU6502.TablesMaker;
   var
-    i, cnt: integer;
+    i, cnt, base: integer;
 
     procedure expander(ind: integer);
       const  step = 4;
@@ -493,6 +582,24 @@ uses crt;
     end;
 
 
+    { код само за 65C02. ind е думата във fOpers; ext - нова дума, use - вече я има }
+    procedure use(ind: integer; opcode: byte; adr: aType);
+    var n: integer;
+    begin
+      n := length(fExt); setLength(fExt, n + 1);
+      fExt[n].o := opcode; fExt[n].ind := ind; fExt[n].a := adr;
+    end;
+
+    procedure ext(proc: TProcType; Name: str3; opcode: byte; adr: aType);
+    begin
+      setLength(fOpers, i + 1);
+      def(proc, Name, opcode, []);
+      use(i - 1, opcode, adr);
+    end;
+
+    function idx(opcode: byte): integer;
+    begin result := fOpInds[opcode]; end;
+
   begin   //(aIX, aZ, aIM, aA, aIY, aZX, aAY, aAX, aZY, aRa, aRl, aI)
     fAdressation[aIX] := @aINDX;
     fAdressation[aZ]  := @aZP;
@@ -506,6 +613,9 @@ uses crt;
     fAdressation[aRa] := @aracc;
     fAdressation[aRl] := @aIMM;
     fAdressation[aI ] := @aracc;
+    fAdressation[aZI] := @aINDZ;
+    fAdressation[aXI] := @aracc;
+    fAdressation[aZR] := @aZP;
 
     i := 0;
     DEF(@BRK  { ilg  }, '-?-', $01, []);
@@ -566,9 +676,47 @@ uses crt;
     DEF(@TSX  { TSX  }, 'TSX', $BA, aONLY);
     DEF(@TXA  { TXA  }, 'TXA', $8A, aONLY);
     DEF(@TAX  { TAX  }, 'TAX', $AA, aONLY);
-    CNT := 0;
-    for i := 0 to high(fOpers) do expander(i);
+    CNT := 0; base := i;
+    for i := 0 to base - 1 do expander(i);
     for i := 0 to high(byte) do fprecode[i] := precodx(i);
+
+    { ---- 65C02 (W65C02S). На 6502 тези кодове остават непознати }
+    i := base;
+    for cnt := 0 to 7 do use(idx($01 + cnt shl 5), $12 + cnt shl 5, aZI);   { ORA AND EOR ADC STA LDA CMP SBC (zp) }
+    use(idx($24), $34, aZX);  use(idx($24), $3C, aAX);                      { BIT zp,X  abs,X }
+    use(idx($EE), $1A, aRa);  use(idx($CE), $3A, aRa);                      { INC A  DEC A }
+    ext(@BTI, 'BIT', $89, aIM);
+    ext(@JPX, 'JMP', $7C, aXI);
+    ext(@BRA, 'BRA', $80, aRl);
+    ext(@PHX, 'PHX', $DA, aRa);  ext(@PLX, 'PLX', $FA, aRa);
+    ext(@PHY, 'PHY', $5A, aRa);  ext(@PLY, 'PLY', $7A, aRa);
+    ext(@STZ, 'STZ', $64, aZ);   use(i - 1, $74, aZX);  use(i - 1, $9C, aA);  use(i - 1, $9E, aAX);
+    ext(@TRB, 'TRB', $14, aZ);   use(i - 1, $1C, aA);
+    ext(@TSB, 'TSB', $04, aZ);   use(i - 1, $0C, aA);
+    ext(@WAI, 'WAI', $CB, aRa);
+    ext(@STP, 'STP', $DB, aRa);
+    ext(@RMB, 'RMB', $07, aZ);   for cnt := 1 to 7 do use(i - 1, $07 + cnt shl 4, aZ);
+    ext(@SMB, 'SMB', $87, aZ);   for cnt := 1 to 7 do use(i - 1, $87 + cnt shl 4, aZ);
+    ext(@BBR, 'BBR', $0F, aZR);  for cnt := 1 to 7 do use(i - 1, $0F + cnt shl 4, aZR);
+    ext(@BBS, 'BBS', $8F, aZR);  for cnt := 1 to 7 do use(i - 1, $8F + cnt shl 4, aZR);
+    { свободните кодове са NOP с различна дължина }
+    use(idx($EA), $02, aIM);  use(idx($EA), $22, aIM);  use(idx($EA), $42, aIM);  use(idx($EA), $62, aIM);
+    use(idx($EA), $82, aIM);  use(idx($EA), $C2, aIM);  use(idx($EA), $E2, aIM);
+    use(idx($EA), $44, aZ);   use(idx($EA), $54, aZX);  use(idx($EA), $D4, aZX);  use(idx($EA), $F4, aZX);
+    use(idx($EA), $5C, aA);   use(idx($EA), $DC, aA);   use(idx($EA), $FC, aA);
+    for cnt := 0 to 15 do begin
+      use(idx($EA), $03 + cnt shl 4, aRa);
+      if not (cnt in [$C, $D]) then use(idx($EA), $0B + cnt shl 4, aRa);
+    end;
+    SetModel;
+  end;
+
+  procedure tCPU6502.SetModel;
+  var k: integer;
+  begin
+    for k := 0 to high(fExt) do with fExt[k] do
+      if Cmos then begin fOpInds[o] := ind; fprecode[o] := a; end
+      else begin fOpInds[o] := 0; fprecode[o] := aRa; end;
   end;
 
   procedure tCPU6502.ShowTable;
@@ -599,24 +747,26 @@ uses crt;
   function tCPU6502.disasm(adr, cnt: word): word;
     procedure dis1();
     var val, b, len: byte;  adrs: aType; disp: array[0..2] of byte;
-    begin  b := fmemory[adr];adrs := precodx(b);{index or operand lemgth by type}
+    begin  b := fmemory[adr];adrs := fprecode[b];{index or operand lemgth by type}
       len := aLen[adrs];{printing} write(word2hex(adr),'  ');  {address}
       for val := 0 to len do begin  disp[val] :=  fmemory[adr]; inc(adr);
         write(byte2hex(disp[val]),' ');  { bytes}  end;
       for val := 1 to 2-len do write('   ');
-      write(' ',fOpers[fOpInds[b]].n,'  ');     { name}
+      write(' ',fOpers[fOpInds[b]].n);     { name}
+      if (b and 7 = 7) and (len <> 0) then write((b shr 4) and 7,' ') else write('  ');    { RMB0 .. BBS7 }
       if len <> 0 then begin             {addressation = no impl | no acc}
-        if (adrs in  [aIX, aIY, aI]) then write('(')
+        if (adrs in  [aIX, aIY, aI, aZI, aXI]) then write('(')
           else if adrs = aIM then write('#');
         if adrs = aRl then write('$',word2hex(adr + shortint(disp[1]))) {rel adr}
+          else if adrs = aZR then write('$',byte2hex(disp[1]),',$',word2hex(adr + shortint(disp[2])))
           else if len = 1 then BEGIN write('$',byte2hex(disp[1]));      {byte}
             if (adrs = aIY) then write(')'); end
           else write('$',word2hex(disp[1] + disp[2] shl 8));              {word}
         case adrs of
         aIY, aZY, aAY: write(',Y');
-        aZX, aAX, aIx: write(',X');
+        aZX, aAX, aIx, aXI: write(',X');
         end;
-        if adrs in [aIX, aI] then write(')');
+        if adrs in [aIX, aI, aZI, aXI] then write(')');
       end;
       writeln;
     end;

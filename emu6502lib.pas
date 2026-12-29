@@ -18,8 +18,9 @@ var o: integer; n: string; a: aType; rd, st, rmw: boolean;
 begin
   for o := 0 to 255 do begin
     n := nm(o); a := cpu.fprecode[o];
-    st := (n = 'STA') or (n = 'STX') or (n = 'STY');
-    rmw := ((n = 'INC') or (n = 'DEC') or (n = 'ASL') or (n = 'LSR') or (n = 'ROL') or (n = 'ROR')) and (a <> aRa);
+    st := (n = 'STA') or (n = 'STX') or (n = 'STY') or (n = 'STZ');
+    rmw := ((n = 'INC') or (n = 'DEC') or (n = 'ASL') or (n = 'LSR') or (n = 'ROL') or (n = 'ROR')
+            or (n = 'TRB') or (n = 'TSB') or (n = 'RMB') or (n = 'SMB')) and (a <> aRa);
     rd := not st and not rmw;
     if st then OpKind[o] := 1 else if rmw then OpKind[o] := 2 else OpKind[o] := 0;
     PXcyc[o] := 0;
@@ -35,12 +36,16 @@ begin
                 else begin BaseCyc[o] := 4; PXcyc[o] := 1; end;
       aIX: BaseCyc[o] := 6;
       aIY: if st then BaseCyc[o] := 6 else begin BaseCyc[o] := 5; PXcyc[o] := 1; end;
+      aZI, aZR: BaseCyc[o] := 5;
+      aXI: BaseCyc[o] := 6;
     else BaseCyc[o] := 2;
     end;
-    if (n = 'PHA') or (n = 'PHP') then BaseCyc[o] := 3;
-    if (n = 'PLA') or (n = 'PLP') then BaseCyc[o] := 4;
+    if (n = 'PHA') or (n = 'PHP') or (n = 'PHX') or (n = 'PHY') or (n = 'WAI') or (n = 'STP') then BaseCyc[o] := 3;
+    if (n = 'PLA') or (n = 'PLP') or (n = 'PLX') or (n = 'PLY') then BaseCyc[o] := 4;
     if (n = 'RTS') or (n = 'RTI') or (n = 'JSR') then BaseCyc[o] := 6;
     if n = 'BRK' then BaseCyc[o] := 7;
+    if Cmos and (n = 'NOP') and (o <> $EA) then          { свободните кодове на 65C02 }
+      if (o and $07) = 3 then BaseCyc[o] := 1 else if o = $5C then BaseCyc[o] := 8;
     if o = $4C then BaseCyc[o] := 3;
     if o = $6C then if Cmos then BaseCyc[o] := 6 else BaseCyc[o] := 5;
   end;
@@ -55,7 +60,7 @@ begin
   IoMap[adr and $FFFF] := on <> 0; IoAny := false;
   for i := 0 to $FFFF do if IoMap[i] then begin IoAny := true; break; end;
 end;
-procedure emu_set_cmos(on: longint); cdecl; begin Cmos := on <> 0; MakeTables; end;
+procedure emu_set_cmos(on: longint); cdecl; begin Cmos := on <> 0; cpu.SetModel; MakeTables; end;
 procedure emu_set_brk(real: longint); cdecl; begin BrkReal := real <> 0; end;
 procedure emu_reset_counts; cdecl;
 begin steps := 0; cycles := 0; cntPX := 0; cntBrPage := 0; cntBrTaken := 0; cntDec := 0;
@@ -76,11 +81,11 @@ begin case r of 0: result := cpu.a; 1: result := cpu.x; 2: result := cpu.y; 3: r
 procedure emu_set_reg(r, v: longint); cdecl;
 begin case r of 0: cpu.regs.aReg.fReg := v; 1: cpu.regs.xReg.fReg := v; 2: cpu.regs.yReg.fReg := v; 3: cpu.p := v; 4: cpu.regs.sReg.fReg := v; else cpu.pc := v; end; end;
 
-{ изпълнява от pc, докато BIOS/порт не спре, BRK или maxsteps }
+{ изпълнява от pc, докато BIOS/порт не спре (1), maxsteps (2), BRK или непознат код (3), WAI или STP (4) }
 function emu_run(pc: longint; maxsteps: QWord): longint; cdecl;
 var r: longint; p: word; o: byte; c: longint;
 begin
-  cpu.Debug := false; cpu.Running := true; cpu.pc := pc;
+  cpu.Debug := false; cpu.Running := true; cpu.Halted := false; cpu.pc := pc;
   while cpu.Running do begin
     if steps >= maxsteps then exit(2);
     p := cpu.pc;
@@ -96,7 +101,7 @@ begin
     end;
     o := cpu.fmemory[p]; DecExtra := 0;
     cpu.Execute;
-    if not cpu.Running and (o <> 0) then exit(1);           { спрян от порт }
+    if not cpu.Running and (o <> 0) and not cpu.Halted then exit(1);           { спрян от порт }
     inc(steps);
     c := BaseCyc[o] + cpu.fExtra + DecExtra;
     if cpu.fPX then begin inc(cntPX); c := c + PXcyc[o]; end;
@@ -104,6 +109,7 @@ begin
     if DecExtra > 0 then inc(cntDec);
     inc(cycles, c);
     if Prof then begin inc(ProfIns[p]); inc(ProfCyc[p], c); end;
+    if cpu.Halted then exit(4);                              { WAI или STP }
     cpu.pc := cpu.pc + 1;
   end;
   result := 3;   { BRK / непознат код }
